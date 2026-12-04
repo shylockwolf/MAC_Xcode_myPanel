@@ -1,6 +1,6 @@
 # myPanel
 
-Version: 4.0.0
+Version: 4.0.1
 
 ## Overview
 
@@ -10,11 +10,9 @@ myPanel is a lightweight macOS application built with SwiftUI designed to manage
 
 - Quick file and application access panel (configurable 1-50 rows)
 - Persistent storage of last opened files
-- Customizable preferences (theme and language)
 - Support for both regular files and .app applications
 - File/application icon display for each item
-- Individual item clear/reset functionality
-- Global reset functionality to clear all configuration
+- Per-item clear button to remove a shortcut
 - External drive detection and ejection
 - Card-based shortcut tiles showing file name and parent directory
 - Shortcut capacity meter with usage progress bar
@@ -24,6 +22,12 @@ myPanel is a lightweight macOS application built with SwiftUI designed to manage
 - Version information display
 
 ## Changelog
+
+### Version 4.0.1 (2026-12-04)
+
+- Updated the app icon to a brushed-silver six-segment dial with a coral-orange active segment.
+- Packaged the updated icon in sizes from 16 to 1024 pixels. The window header uses the same app icon.
+- Updated version number to 4.0.1
 
 ### Version 4.0.0
 
@@ -239,22 +243,26 @@ myPanel is a lightweight macOS application built with SwiftUI designed to manage
 2. Open `myPanel.xcodeproj` in Xcode
 3. Build and run the application (⌘R)
 
+To install it as a regular app, build the `Release` configuration and copy `myPanel.app` into `/Applications`.
+
 ## Usage
 
-Launch the application and use the panel buttons to select and open your frequently used files. Each item displays:
-- A button to select or open the file/application
+Launch the application and click a shortcut tile to assign a file or application to it. Click an assigned tile to open it. Each tile displays:
 - The file/application icon
-- The file name
-- A clear button (X icon) to remove the item
+- The file name and its parent directory
+- A clear button (trash icon) to remove the shortcut
 
-The application remembers your last opened files and preferences automatically. Use the reset button in the top-right corner to clear all configuration.
+Use the row stepper to set how many shortcut rows are shown (1-50), and the layout picker to switch between the single-column and four-column layouts. The panel remembers your shortcuts and layout automatically.
 
 ## Configuration
 
-The application stores its configuration in `myPanel.json`, including:
-- Last opened files
-- User preferences (theme, language)
-- Window state (dimensions, position)
+The application stores its configuration in `~/Library/Application Support/shylockwolf.myPanel/myPanel.json`, including:
+- Shortcut paths for every slot
+- Number of shortcut rows
+- Current layout (single column or four columns)
+- Last modified timestamps of the assigned files
+
+Configurations created by older versions are migrated automatically on first launch.
 
 ## Contributing
 
