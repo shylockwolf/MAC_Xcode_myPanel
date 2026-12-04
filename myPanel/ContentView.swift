@@ -6,7 +6,9 @@ import Combine
 import os
 #endif
 
-func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
+private func localized(_ key: String, fallback: String) -> String {
+    Bundle.main.localizedString(forKey: key, value: fallback, table: nil)
+}
 
 #if canImport(os)
 private let logSubsystem = "com.noone.MAC_Xcode_myPanel"
@@ -22,316 +24,325 @@ private func logError(_ msg: String) { print("ERROR: \(msg)") }
 #endif
 
 struct ContentView: View {
-    /// 默认每列项数
-    private static let defaultItemCount: Int = 9
-    /// 最大列数（大面板模式），数组始终按此列数存储，保证切换模式不丢数据
-    private static let maxColumns: Int = 4
+    private static let defaultItemCount = 9
+    private static let maxColumns = 4
+    static let compactWidth: CGFloat = 412
+    static let defaultHeight: CGFloat = 690
+    private static let appIcon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
 
     @State private var selectedFiles: [String] = Array(repeating: "", count: defaultItemCount * maxColumns)
-    @State private var buttonLabels: [String] = Array(repeating: "select", count: defaultItemCount * maxColumns)
     @State private var prefs = Preferences(theme: "default", language: "en")
-    @State private var disabledButtons: [Bool] = Array(repeating: false, count: defaultItemCount * maxColumns)
-    @State private var itemCount: Int = defaultItemCount
-    @State private var isLargePanel: Bool = false
+    @State private var itemCount = defaultItemCount
+    @State private var isLargePanel = false
     @State private var externalDrives: [URL] = []
-
-    private var maxColumns: Int { Self.maxColumns }
-
-    private var columnCount: Int {
-        isLargePanel ? maxColumns : 1
-    }
-
-    /// 存储总数：始终按最大列数保存，切换模式只改显示不改存储
-    private var totalItems: Int {
-        itemCount * maxColumns
-    }
-
-    /// 当前需要显示的索引：单列模式只显示第 1 列（0, 4, 8, ...），大面板显示全部
-    private var displayIndices: [Int] {
-        if isLargePanel {
-            return Array(0..<totalItems)
-        } else {
-            return (0..<itemCount).map { $0 * maxColumns }
-        }
-    }
-    @State private var showExternalDrives: Bool = false
-    @State private var isEjecting: Bool = false
+    @State private var isEjecting = false
+    @State private var ejectingDrive: URL?
     @StateObject private var ejectionWindowController = EjectionProgressWindowController()
 
+    private var maxColumns: Int { Self.maxColumns }
+    private var totalItems: Int { itemCount * maxColumns }
+
+    // 单列显示每一行的第一个槽位，四列配置始终保存在同一份数组中。
+    private var displayIndices: [Int] {
+        isLargePanel ? Array(0..<totalItems) : (0..<itemCount).map { $0 * maxColumns }
+    }
+
+    private var assignedCount: Int {
+        displayIndices.count { !selectedFiles[$0].isEmpty }
+    }
+
+    private var driveOperationInProgress: Bool { isEjecting || ejectingDrive != nil }
+
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 15) {
-                VStack(spacing: 0) {
-                    HStack {
-                        HStack(spacing: 5) {
-                            Text("数量")
-                                .font(.caption)
-                                .foregroundColor(.gray)
-                            Button(action: {
-                                print("DEBUG: 点击 - 按钮, 当前 itemCount=\(itemCount)")
-                                if itemCount > 1 {
-                                    updateItemCount(itemCount - 1)
-                                } else {
-                                    print("DEBUG: itemCount <= 1, 不能减少")
-                                }
-                            }) {
-                                Image(systemName: "minus")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.gray)
-                                    .frame(width: 24, height: 24)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                            Text("\(itemCount)")
-                                .font(.system(size: 14, weight: .medium))
-                                .frame(minWidth: 25)
-                            Button(action: {
-                                print("DEBUG: 点击 + 按钮, 当前 itemCount=\(itemCount)")
-                                if itemCount < 50 {
-                                    updateItemCount(itemCount + 1)
-                                } else {
-                                    print("DEBUG: itemCount >= 50, 不能增加")
-                                }
-                            }) {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.gray)
-                                    .frame(width: 24, height: 24)
-                                    .contentShape(Rectangle())
-                            }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.gray.opacity(0.1))
-                    .cornerRadius(8)
+        VStack(spacing: 0) {
+            hero
+                .padding(.horizontal, 22)
+                .padding(.top, 29)
+                .padding(.bottom, 22)
 
-                    VStack(spacing: 2) {
-                        Text("大面板")
-                            .font(.caption)
-                            .foregroundColor(.primary)
-                            .lineLimit(1)
-                        Toggle("", isOn: $isLargePanel)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .controlSize(.mini)
-                            .onChange(of: isLargePanel) { _, _ in
-                                adjustWindowSize()
-                                saveConfig()
-                            }
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
-                    .background(isLargePanel ? Color.blue.opacity(0.1) : Color.gray.opacity(0.1))
-                    .cornerRadius(8)
-                    .help(isLargePanel ? "当前：四列模式（点击关闭）" : "当前：单列模式（点击开启）")
+            shortcutsHeader
+                .padding(.horizontal, 22)
+                .padding(.bottom, 12)
 
-                    Spacer()
+            shortcutGrid
 
-                        Text("myPanel")
-                            .font(.largeTitle)
-                            .fontWeight(.bold)
-
-                        Spacer()
-
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text("Shylock Wolf")
-                                .font(.caption)
-                                .foregroundColor(.gray)
-                            Text("ver 3.2.0")
-                                .font(.caption)
-                                .foregroundColor(.gray)
-                            Text("2026-08")
-                                .font(.caption)
-                                .foregroundColor(.gray)
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                }
-                .padding(.top, 5)
-
-                // 外接磁盘显示区域
-                HStack(spacing: 10) {
-                    Button(action: {
-                        ejectAllDrives()
-                    }) {
-                        Image(systemName: "eject.fill")
-                            .font(.system(size: 20))
-                            .foregroundColor(externalDrives.isEmpty ? .gray : (isEjecting ? .yellow : .blue))
-                            .frame(width: 32, height: 32)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .disabled(externalDrives.isEmpty || isEjecting)
-                    .help(externalDrives.isEmpty ? "无外接设备" : (isEjecting ? "正在弹出..." : "点击弹出所有外接设备"))
-
-                    if externalDrives.isEmpty {
-                        HStack {
-                            Text("无外接设备")
-                                .font(.system(size: 12))
-                                .foregroundColor(.gray)
-                            Spacer()
-                            Button(action: {
-                                refreshExternalDrives()
-                            }) {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.gray)
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .background(Color.gray.opacity(0.1))
-                        .cornerRadius(6)
-                    } else {
-                        HStack(spacing: 6) {
-                            ForEach(externalDrives, id: \.self) { driveURL in
-                                Button(action: {
-                                    ejectDrive(driveURL)
-                                }) {
-                                    VStack(spacing: 1) {
-                                        Image(nsImage: NSWorkspace.shared.icon(forFile: driveURL.path))
-                                            .resizable()
-                                            .frame(width: 16, height: 16)
-                                        Text(driveURL.lastPathComponent)
-                                            .font(.system(size: 8))
-                                            .foregroundColor(.primary)
-                                            .lineLimit(1)
-                                            .truncationMode(.tail)
-                                    }
-                                }
-                                .buttonStyle(PlainButtonStyle())
-                                .help("弹出 \(driveURL.lastPathComponent)")
-                            }
-                            
-                            Spacer()
-                            
-                            Button(action: {
-                                refreshExternalDrives()
-                            }) {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.gray)
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                            .help("刷新")
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .background(Color.gray.opacity(0.1))
-                        .cornerRadius(6)
-                    }
-                }
-                .padding(.horizontal, 20)
-
-                let columns: [GridItem] = isLargePanel ?
-                    Array(repeating: GridItem(.flexible(minimum: 250), spacing: 10), count: 4) :
-                    [GridItem(.flexible())]
-
-                LazyVGrid(columns: columns, spacing: 10) {
-                    ForEach(displayIndices, id: \.self) { idx in
-                        HStack(spacing: 10) {
-                            Button(action: {
-                                handleButtonClick(index: idx)
-                            }) {
-                                Image(systemName: selectedFiles[idx].isEmpty ? "paperclip.circle" : "play.circle")
-                                    .foregroundColor(.blue)
-                                    .font(.system(size: 32))
-                            }
-                            .buttonStyle(PlainButtonStyle())
-
-                            if let icon = getFileIcon(for: idx) {
-                                Image(nsImage: icon)
-                                    .resizable()
-                                    .frame(width: 32, height: 32)
-                            } else {
-                                Image(systemName: "rectangle.dashed")
-                                    .font(.system(size: 24))
-                                    .foregroundColor(.gray)
-                                    .frame(width: 32, height: 32)
-                            }
-
-                            Text(getFileName(for: idx))
-                                .font(.system(size: 12))
-                                .foregroundColor(.primary)
-                                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                                .padding(.horizontal, 10)
-                                .background(Color.gray.opacity(0.1))
-                                .cornerRadius(6)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .stroke(Color.gray.opacity(0.3), lineWidth: 1)
-                                )
-
-                            Button(action: {
-                                clearItem(index: idx)
-                            }) {
-                                Image(systemName: "trash.circle.fill")
-                                    .foregroundColor(.blue)
-                                    .font(.system(size: 16))
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                            .help("Clear Item")
-                        }
-                    }
-                }
-                .padding(.horizontal, 20)
-                Spacer().frame(height: 20)
+            driveShelf
+                .padding(.horizontal, 22)
+                .padding(.top, 12)
+                .padding(.bottom, 16)
+        }
+        .frame(minWidth: 380, maxWidth: .infinity, minHeight: 360, maxHeight: .infinity)
+        .background { PanelBackdrop() }
+        .overlay(alignment: .topTrailing) {
+            if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
+                Text("v\(version)")
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(PanelColors.muted)
+                    .padding(.top, 15)
+                    .padding(.trailing, 23)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
             }
         }
-        }
-        .frame(minWidth: calculateWindowWidth(), idealWidth: calculateWindowWidth(), maxWidth: .infinity,
-               minHeight: 450, idealHeight: calculateWindowHeight(), maxHeight: .infinity)
+        .background { PanelWindowReader(preferredWidth: isLargePanel ? 1120 : Self.compactWidth) }
+        .preferredColorScheme(.light)
         .onAppear {
             loadConfig()
             refreshExternalDrives()
         }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { notification in
-            logInfo("收到挂载通知: \(notification.userInfo ?? [:])")
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
             refreshExternalDrives()
         }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { notification in
-            logInfo("收到卸载通知: \(notification.userInfo ?? [:])")
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in
             refreshExternalDrives()
         }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didRenameVolumeNotification)) { notification in
-            logInfo("收到卷重命名通知: \(notification.userInfo ?? [:])")
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didRenameVolumeNotification)) { _ in
             refreshExternalDrives()
         }
     }
-    
-    private func calculateWindowHeight() -> CGFloat {
-        let headerHeight: CGFloat = 100
-        let externalDriveHeight: CGFloat = 55
-        let itemHeight: CGFloat = 55
-        let bottomSpacing: CGFloat = 20
-        let rows = CGFloat(itemCount)
 
-        let totalHeight = headerHeight + externalDriveHeight + (rows * itemHeight) + bottomSpacing
-        return max(totalHeight, 450)
+    private var hero: some View {
+        HStack(spacing: 13) {
+            Image(nsImage: Self.appIcon)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: 66, height: 66)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("myPanel")
+                    .font(.system(size: 36, weight: .bold, design: .rounded))
+                    .tracking(-1.9)
+                    .foregroundStyle(PanelColors.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text("文件与应用启动台")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(PanelColors.muted)
+            }
+            .lineLimit(1)
+
+            Spacer(minLength: 6)
+
+            capacity
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func calculateWindowWidth() -> CGFloat {
-        return isLargePanel ? 1200 : 350
+    private var capacity: some View {
+        let total = displayIndices.count
+        let assigned = assignedCount
+        return VStack(alignment: .leading, spacing: 5) {
+            Text("快捷位占用")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(PanelColors.muted)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(assigned.formatted())
+                    .font(.system(size: 21, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(PanelColors.ink)
+                Text("/ \(total)")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(PanelColors.muted)
+            }
+            .lineLimit(1)
+
+            GeometryReader { proxy in
+                Capsule()
+                    .fill(PanelColors.line)
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(LinearGradient(colors: [PanelColors.blue, PanelColors.accent], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: proxy.size.width * CGFloat(assigned) / CGFloat(total))
+                    }
+            }
+            .frame(height: 3)
+            .accessibilityHidden(true)
+        }
+        .frame(width: 84)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(PanelColors.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(PanelColors.line) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("快捷位占用"))
+        .accessibilityValue(Text("已使用 \(assigned) 个，共 \(total) 个"))
     }
 
-    private func adjustWindowSize() {
-        if let window = NSApp.keyWindow {
-            let newWidth = calculateWindowWidth()
-            let newHeight = calculateWindowHeight()
+    private var shortcutsHeader: some View {
+        HStack(spacing: 8) {
+            Text("快捷入口")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(PanelColors.ink)
+                .accessibilityAddTraits(.isHeader)
 
-            window.minSize = NSSize(width: newWidth, height: 450)
+            Spacer(minLength: 4)
 
-            let currentFrame = window.frame
-            let newFrame = NSRect(x: currentFrame.origin.x,
-                                  y: currentFrame.origin.y + currentFrame.height - newHeight,
-                                  width: newWidth,
-                                  height: newHeight)
-            window.setFrame(newFrame, display: true, animate: true)
+            Text("行数")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(PanelColors.muted)
+                .accessibilityHidden(true)
+
+            rowStepper
+            layoutPicker
+        }
+        .lineLimit(1)
+    }
+
+    private var rowStepper: some View {
+        HStack(spacing: 1) {
+            PanelIconButton(symbol: "minus", title: "减少一行", size: 25) { updateItemCount(itemCount - 1) }
+                .disabled(itemCount <= 1)
+            Text(itemCount.formatted())
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundStyle(PanelColors.ink)
+                .frame(minWidth: 19)
+                .accessibilityLabel(Text("\(itemCount) 行"))
+            PanelIconButton(symbol: "plus", title: "增加一行", size: 25) { updateItemCount(itemCount + 1) }
+                .disabled(itemCount >= 50)
+        }
+        .padding(3)
+        .background(PanelColors.surface, in: RoundedRectangle(cornerRadius: 9))
+        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(PanelColors.line) }
+    }
+
+    private var layoutPicker: some View {
+        HStack(spacing: 2) {
+            PanelIconButton(symbol: "rectangle.grid.1x2", title: "单列布局", color: isLargePanel ? PanelColors.muted : PanelColors.accent, selected: !isLargePanel, size: 27) {
+                updateLayout(isLarge: false)
+            }
+            .accessibilityAddTraits(isLargePanel ? [] : .isSelected)
+            PanelIconButton(symbol: "square.grid.2x2", title: "大面板布局", color: isLargePanel ? PanelColors.accent : PanelColors.muted, selected: isLargePanel, size: 27) {
+                updateLayout(isLarge: true)
+            }
+            .accessibilityAddTraits(isLargePanel ? .isSelected : [])
+        }
+        .padding(2)
+        .background(PanelColors.surface, in: RoundedRectangle(cornerRadius: 9))
+        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(PanelColors.line) }
+    }
+
+    private var shortcutGrid: some View {
+        GeometryReader { geometry in
+            let columnCount = isLargePanel ? (geometry.size.width >= 840 ? maxColumns : 2) : 1
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: columnCount)
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: 9) {
+                    ForEach(displayIndices, id: \.self) { index in
+                        PanelShortcutTile(
+                            path: selectedFiles[index],
+                            position: slotNumber(for: index),
+                            action: { handleButtonClick(index: index) },
+                            clear: { clearItem(index: index) }
+                        )
+                    }
+                }
+                .padding(.horizontal, 22)
+                .padding(.bottom, 2)
+            }
         }
     }
-    
+
+    private var driveShelf: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                PanelIcon(symbol: "externaldrive", size: 34)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("外接磁盘")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(PanelColors.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(driveStatus)
+                        .font(.system(size: 11))
+                        .foregroundStyle(PanelColors.muted)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 0)
+
+                if driveOperationInProgress {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel(Text("正在弹出磁盘"))
+                }
+                PanelIconButton(symbol: "arrow.clockwise", title: "刷新外接磁盘", action: refreshExternalDrives)
+                Button(action: ejectAllDrives) {
+                    Label("全部弹出", systemImage: "eject")
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .frame(height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PanelControlStyle(color: PanelColors.accent, selected: !externalDrives.isEmpty))
+                .disabled(externalDrives.isEmpty || driveOperationInProgress)
+            }
+
+            if !externalDrives.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 7) {
+                        ForEach(externalDrives, id: \.self) { drive in
+                            driveButton(for: drive)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+        .padding(10)
+        .background {
+            RoundedRectangle(cornerRadius: 14)
+                .fill(PanelColors.surface)
+                .shadow(color: PanelColors.ink.opacity(0.075), radius: 7, x: 0, y: 3)
+        }
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(PanelColors.line) }
+    }
+
+    private var driveStatus: String {
+        if driveOperationInProgress { return "正在弹出磁盘…" }
+        if externalDrives.isEmpty { return "未连接外接磁盘" }
+        return "已连接 \(externalDrives.count) 个磁盘"
+    }
+
+    private func driveButton(for drive: URL) -> some View {
+        Button { ejectDrive(drive) } label: {
+            HStack(spacing: 6) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: drive.path))
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 16, height: 16)
+                    .accessibilityHidden(true)
+                Text(drive.lastPathComponent)
+                    .lineLimit(1)
+                Image(systemName: "eject")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(PanelColors.accent)
+                    .accessibilityHidden(true)
+            }
+            .font(.system(size: 11, weight: .medium))
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .frame(maxWidth: 215)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PanelControlStyle(color: PanelColors.ink))
+        .background(PanelColors.raised, in: RoundedRectangle(cornerRadius: 7))
+        .accessibilityLabel(Text("弹出 \(drive.lastPathComponent)"))
+        .help("弹出 \(drive.lastPathComponent)")
+        .disabled(driveOperationInProgress)
+    }
+
+    private func slotNumber(for index: Int) -> Int {
+        (isLargePanel ? index : index / maxColumns) + 1
+    }
+
+    private func updateLayout(isLarge: Bool) {
+        guard isLarge != isLargePanel else { return }
+        isLargePanel = isLarge
+        saveConfig()
+    }
+
     private func handleButtonClick(index: Int) {
         if selectedFiles[index].isEmpty {
             selectFile(index: index)
@@ -342,13 +353,12 @@ struct ContentView: View {
     
     private func clearItem(index: Int) {
         selectedFiles[index] = ""
-        buttonLabels[index] = "select"
         saveConfig()
     }
     
     private func selectFile(index: Int) {
         let panel = NSOpenPanel()
-        panel.title = "选择文件 \(index + 1)"
+        panel.title = "为第 \(slotNumber(for: index)) 个快捷位选择文件"
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
@@ -373,21 +383,21 @@ struct ContentView: View {
     private func openFile(index: Int) {
         let filePath = selectedFiles[index]
         guard !filePath.isEmpty else {
-            showAlert(title: L("warning"), message: L("not_selected_file"))
+            showAlert(title: localized("warning", fallback: "警告"), message: localized("not_selected_file", fallback: "未选择文件"))
             return
         }
         let fileURL = URL(fileURLWithPath: filePath)
         let isFile = FileManager.default.fileExists(atPath: filePath)
         let isAppBundle = fileURL.pathExtension == "app" && FileManager.default.fileExists(atPath: filePath)
         guard isFile || isAppBundle else {
-            showAlert(title: L("warning"), message: L("open_failed"))
+            showAlert(title: localized("warning", fallback: "警告"), message: localized("open_failed", fallback: "打开失败"))
             return
         }
         if isAppBundle {
             let config = NSWorkspace.OpenConfiguration()
             NSWorkspace.shared.openApplication(at: fileURL, configuration: config) { (app, error) in
                 if let error = error {
-                    showAlert(title: L("warning"), message: error.localizedDescription)
+                    showAlert(title: localized("warning", fallback: "警告"), message: error.localizedDescription)
                     logError("打开失败: \(error.localizedDescription)")
                 } else {
                     logInfo("已打开 \(index + 1): \(filePath)")
@@ -397,25 +407,10 @@ struct ContentView: View {
             if NSWorkspace.shared.open(fileURL) {
                 logInfo("已打开 \(index + 1): \(filePath)")
             } else {
-                showAlert(title: L("warning"), message: L("open_failed"))
+                showAlert(title: localized("warning", fallback: "警告"), message: localized("open_failed", fallback: "打开失败"))
                 logError("打开失败: 无法打开文件")
             }
         }
-    }
-    
-    private func getFileName(for index: Int) -> String {
-        let filePath = selectedFiles[index]
-        if filePath.isEmpty {
-            return L("not_selected_file")
-        } else {
-            return URL(fileURLWithPath: filePath).lastPathComponent
-        }
-    }
-    
-    private func getFileIcon(for index: Int) -> NSImage? {
-        let filePath = selectedFiles[index]
-        guard !filePath.isEmpty else { return nil }
-        return NSWorkspace.shared.icon(forFile: filePath)
     }
     
     private func saveConfig() {
@@ -442,122 +437,44 @@ struct ContentView: View {
     }
     
     private func loadConfig() {
-        print("DEBUG: 开始加载配置")
-        if let cfg = ConfigManager.shared.loadConfig() {
-            print("DEBUG: 配置加载成功, itemCount=\(cfg.itemCount), lastOpenedFiles.count=\(cfg.lastOpenedFiles.count)")
+        guard let config = ConfigManager.shared.loadConfig() else { return }
 
-            itemCount = cfg.itemCount
-            isLargePanel = cfg.isLargePanel
-            prefs = cfg.preferences
+        itemCount = min(max(config.itemCount, 1), 50)
+        isLargePanel = config.isLargePanel
+        prefs = config.preferences
 
-            // 向后兼容：旧配置只有 itemCount 项（单列顺序存储），需重新分布到第 1 列
-            let expectedTotal = itemCount * maxColumns
-            if cfg.lastOpenedFiles.count == expectedTotal {
-                selectedFiles = cfg.lastOpenedFiles
-                // 同步其他数组大小
-                resizeArraysToTotal()
-            } else {
-                selectedFiles = Array(repeating: "", count: expectedTotal)
-                for i in 0..<min(cfg.lastOpenedFiles.count, itemCount) {
-                    selectedFiles[i * maxColumns] = cfg.lastOpenedFiles[i]
-                }
-                // 同步其他数组大小
-                resizeArraysToTotal()
-            }
-
-            for i in 0..<selectedFiles.count {
-                if !selectedFiles[i].isEmpty {
-                    buttonLabels[i] = "open"
-                    disabledButtons[i] = true
-                }
-            }
-            print("DEBUG: 配置应用完成, itemCount=\(itemCount), totalItems=\(totalItems), selectedFiles.count=\(selectedFiles.count), isLargePanel=\(isLargePanel)")
-            logInfo("Config loaded via ConfigManager, applying to UI")
-            adjustWindowSize()
+        if config.lastOpenedFiles.count == totalItems {
+            selectedFiles = config.lastOpenedFiles
         } else {
-            print("DEBUG: 没有找到配置文件，使用默认值")
-            logDebug("No config found; using defaults")
+            // 旧配置只按顺序保存单列项目，把它们放回每行的第一个槽位。
             selectedFiles = Array(repeating: "", count: totalItems)
-            buttonLabels = Array(repeating: "select", count: totalItems)
-            disabledButtons = Array(repeating: false, count: totalItems)
+            for (row, path) in config.lastOpenedFiles.prefix(itemCount).enumerated() {
+                selectedFiles[row * maxColumns] = path
+            }
         }
     }
-    
+
     private func showAlert(title: String, message: String) {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = message
         alert.alertStyle = .warning
-        alert.addButton(withTitle: L("ok"))
+        alert.addButton(withTitle: localized("ok", fallback: "确定"))
         alert.runModal()
     }
     
-    private func showResetConfirmation() {
-        let alert = NSAlert()
-        alert.messageText = "设置项目数量"
-        alert.informativeText = "请输入您想要的项目数量 (1-50):"
-        alert.alertStyle = .informational
-        
-        let textField = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
-        textField.stringValue = "\(itemCount)"
-        alert.accessoryView = textField
-        alert.addButton(withTitle: "确定")
-        alert.addButton(withTitle: "取消")
-        
-        let response = alert.runModal()
-        if response == .alertFirstButtonReturn {
-            if let newValue = Int(textField.stringValue), newValue >= 1 && newValue <= 50 {
-                updateItemCount(newValue)
-            } else {
-                showAlert(title: "错误", message: "请输入 1 到 50 之间的数字")
-            }
-        }
-    }
-    
     private func updateItemCount(_ newCount: Int) {
-        let oldCount = itemCount
+        guard (1...50).contains(newCount), newCount != itemCount else { return }
         itemCount = newCount
-        resizeArraysToTotal()
+        let missing = totalItems - selectedFiles.count
+        if missing > 0 {
+            selectedFiles.append(contentsOf: Array(repeating: "", count: missing))
+        } else if missing < 0 {
+            selectedFiles.removeLast(-missing)
+        }
         saveConfig()
-        adjustWindowSize()
-        logInfo("项目数量已从 \(oldCount) 更新为 \(newCount) (每列)")
-        print("DEBUG: itemCount=\(itemCount), totalItems=\(totalItems), selectedFiles.count=\(selectedFiles.count)")
     }
 
-    private func resizeArraysToTotal() {
-        let target = totalItems
-
-        if selectedFiles.count < target {
-            selectedFiles.append(contentsOf: Array(repeating: "", count: target - selectedFiles.count))
-        } else if selectedFiles.count > target {
-            selectedFiles = Array(selectedFiles.prefix(target))
-        }
-
-        if buttonLabels.count < target {
-            buttonLabels.append(contentsOf: Array(repeating: "select", count: target - buttonLabels.count))
-        } else if buttonLabels.count > target {
-            buttonLabels = Array(buttonLabels.prefix(target))
-        }
-
-        if disabledButtons.count < target {
-            disabledButtons.append(contentsOf: Array(repeating: false, count: target - disabledButtons.count))
-        } else if disabledButtons.count > target {
-            disabledButtons = Array(disabledButtons.prefix(target))
-        }
-    }
-
-    private func resetApp() {
-        let success = ConfigManager.shared.deleteConfig()
-        if success {
-            selectedFiles = Array(repeating: "", count: totalItems)
-            buttonLabels = Array(repeating: "select", count: totalItems)
-            disabledButtons = Array(repeating: false, count: totalItems)
-            showAlert(title: L("reset_app"), message: L("reset_success"))
-        } else {
-            showAlert(title: L("reset_app"), message: "删除配置文件失败")
-        }
-    }
-    
     private func refreshExternalDrives() {
         var drives: [URL] = []
         
@@ -596,7 +513,10 @@ struct ContentView: View {
     }
     
     private func ejectDrive(_ driveURL: URL) {
+        guard !driveOperationInProgress else { return }
+        ejectingDrive = driveURL
         Task {
+            defer { ejectingDrive = nil }
             do {
                 try NSWorkspace.shared.unmountAndEjectDevice(at: driveURL)
                 logInfo("已弹出设备: \(driveURL.path)")
@@ -647,6 +567,7 @@ struct ContentView: View {
     }
     
     private func ejectAllDrives() {
+        guard !externalDrives.isEmpty, !driveOperationInProgress else { return }
         isEjecting = true
         var logs: [String] = ["开始弹出所有外接设备..."]
         ejectionWindowController.updateLogs(logs)
@@ -718,25 +639,19 @@ struct ContentView: View {
             }
             
             await MainActor.run {
-                if !stillFailed.isEmpty {
-                    for (driveURL, _) in stillFailed {
-                        logError("磁盘弹出超时（10秒）: \(driveURL.path)")
-                        logs.append("✗ 弹出失败: \(driveURL.lastPathComponent)")
-                    }
-                    logs.append("\n部分设备弹出失败")
-                    let messages = stillFailed.map { "\($0.0.lastPathComponent)" }.joined(separator: "\n")
-                    self.showAlert(title: "部分设备弹出失败", message: messages)
-                    // 刷新外接设备列表（仅在有失败时刷新以显示剩余设备）
-                    self.refreshExternalDrives()
-                } else {
-                    logs.append("\n所有设备已成功弹出")
-                    // 直接清空列表，恢复到初始状态
-                    self.externalDrives = []
+                let succeeded = stillFailed.isEmpty
+                for (driveURL, _) in stillFailed {
+                    logError("磁盘弹出超时（10秒）: \(driveURL.path)")
+                    logs.append("✗ 弹出失败: \(driveURL.lastPathComponent)")
                 }
-                
-                ejectionWindowController.updateLogs(logs)
-                
-                // 延迟关闭窗口
+                self.refreshExternalDrives()
+                ejectionWindowController.updateLogs(logs, finished: true, succeeded: succeeded)
+
+                if !succeeded {
+                    let messages = stillFailed.map { $0.0.lastPathComponent }.joined(separator: "\n")
+                    self.showAlert(title: "部分设备弹出失败", message: messages)
+                }
+
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                     self.ejectionWindowController.closeWindow()
                     self.isEjecting = false
@@ -744,101 +659,95 @@ struct ContentView: View {
             }
         }
     }
-    
-    // 根据日志内容返回不同的颜色
-    private func getLogTextColor(_ log: String) -> Color {
-        if log.contains("✓") {
-            return .green
-        } else if log.contains("✗") {
-            return .red
-        } else if log.contains("⚠") {
-            return .orange
-        } else {
-            return .primary
-        }
-    }
 }
 
-// 弹出进度窗口控制器
 class EjectionProgressWindowController: ObservableObject {
     private var window: NSPanel?
-    @Published var logs: [String] = []
-    
+    private var logs: [String] = []
+
     func showWindow() {
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            contentRect: NSRect(x: 0, y: 0, width: 410, height: 270),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
-        panel.title = "弹出设备进度"
+        panel.title = "弹出外接磁盘"
+        panel.appearance = NSAppearance(named: .aqua)
         panel.isFloatingPanel = true
         panel.level = .floating
-        
-        let contentView = EjectionProgressView(logs: logs)
-        let hostingView = NSHostingView(rootView: contentView)
-        panel.contentView = hostingView
-        
+        panel.contentView = NSHostingView(rootView: EjectionProgressView(logs: logs))
         window = panel
-        window?.center()
-        window?.makeKeyAndOrderFront(nil)
+        panel.center()
+        panel.makeKeyAndOrderFront(nil)
     }
-    
-    func updateLogs(_ newLogs: [String]) {
+
+    func updateLogs(_ newLogs: [String], finished: Bool = false, succeeded: Bool = false) {
         logs = newLogs
         if let hostingView = window?.contentView as? NSHostingView<EjectionProgressView> {
-            hostingView.rootView = EjectionProgressView(logs: newLogs)
+            hostingView.rootView = EjectionProgressView(logs: newLogs, finished: finished, succeeded: succeeded)
         }
     }
-    
+
     func closeWindow() {
         window?.close()
         window = nil
     }
 }
 
-struct EjectionProgressView: View {
+private struct EjectionProgressView: View {
     let logs: [String]
-    
+    var finished = false
+    var succeeded = false
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(logs, id: \.self) { log in
-                        Text(log)
-                            .font(.system(size: 12))
-                            .foregroundColor(getLogTextColor(log))
-                    }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                PanelIcon(symbol: "eject", size: 36)
+                Text(status)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(PanelColors.ink)
+                Spacer()
+                if !finished {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityHidden(true)
                 }
-                .padding()
             }
-            .frame(maxHeight: .infinity)
-            
-            HStack {
-                Spacer()
-                Text("正在处理...")
-                    .font(.footnote)
-                    .foregroundColor(.gray)
-                Spacer()
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(logs.indices, id: \.self) { index in
+                            Text(logs[index])
+                                .font(.system(size: 12))
+                                .foregroundStyle(logColor(logs[index]))
+                                .id(index)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                }
+                .onChange(of: logs.count) { _, count in
+                    if count > 0 { proxy.scrollTo(count - 1, anchor: .bottom) }
+                }
             }
-            .padding(.bottom, 10)
+            .background(PanelColors.surface, in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(PanelColors.line) }
         }
-        .frame(width: 400, height: 280)
+        .padding(16)
+        .frame(width: 410, height: 270)
+        .background { PanelBackdrop() }
     }
-    
-    private func getLogTextColor(_ log: String) -> Color {
-        if log.contains("✓") {
-            return .green
-        } else if log.contains("✗") {
-            return .red
-        } else if log.contains("⚠") {
-            return .orange
-        } else {
-            return .primary
-        }
+
+    private var status: String {
+        if !finished { return "正在弹出磁盘" }
+        return succeeded ? "所有磁盘已弹出" : "部分磁盘弹出失败"
+    }
+
+    private func logColor(_ log: String) -> Color {
+        if log.hasPrefix("✓") { return PanelColors.accent }
+        if log.hasPrefix("✗") { return PanelColors.danger }
+        return PanelColors.muted
     }
 }
-
-// #Preview {
-//     ContentView()
-// }

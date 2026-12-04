@@ -10,11 +10,11 @@ import SwiftUI
 @main
 struct myPanelApp: App {
     var body: some Scene {
-        WindowGroup {
+        WindowGroup("myPanel") {
             ContentView()
-                .frame(minWidth: 350, idealWidth: 350, maxWidth: .infinity,
-                       minHeight: 450, idealHeight: 450, maxHeight: .infinity)
         }
-        .defaultSize(width: 350, height: 450)
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: ContentView.compactWidth, height: ContentView.defaultHeight)
     }
 }

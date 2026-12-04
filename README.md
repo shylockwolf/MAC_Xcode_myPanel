@@ -1,6 +1,6 @@
 # myPanel
 
-Version: 3.2.0
+Version: 4.0.0
 
 ## Overview
 
@@ -8,7 +8,7 @@ myPanel is a lightweight macOS application built with SwiftUI designed to manage
 
 ## Features
 
-- Quick file and application access panel (configurable 1-50 slots)
+- Quick file and application access panel (configurable 1-50 rows)
 - Persistent storage of last opened files
 - Customizable preferences (theme and language)
 - Support for both regular files and .app applications
@@ -16,10 +16,33 @@ myPanel is a lightweight macOS application built with SwiftUI designed to manage
 - Individual item clear/reset functionality
 - Global reset functionality to clear all configuration
 - External drive detection and ejection
+- Card-based shortcut tiles showing file name and parent directory
+- Shortcut capacity meter with usage progress bar
+- Single-column / four-column layout picker with adaptive grid
+- Hidden title bar window with content-based resizing
 - Clean and intuitive user interface with consistent layout
 - Version information display
 
 ## Changelog
+
+### Version 4.0.0
+
+#### New Features
+- Complete UI redesign with a new design system in `PanelDesign.swift`: unified color palette (`PanelColors`), gradient backdrop (`PanelBackdrop`), icon buttons and control styles
+- New hero header showing the app icon, the "文件与应用启动台" subtitle, and refined rounded typography
+- Added shortcut capacity meter ("快捷位占用") displaying used/total slots with a gradient progress bar
+- Shortcut entries are now card-style tiles showing the file name and its parent directory; unassigned slots render as dashed placeholders
+- Layout switch replaced the toggle with an icon picker (single column / 2x2 grid), and row count uses a dedicated -/+ stepper
+- External drive section redesigned into a card panel with a horizontally scrollable drive list and per-drive eject buttons
+- Window now uses the hidden title bar style with content-based resizing (`.hiddenTitleBar` / `.contentMinSize`)
+- Added `PanelWindowReader` to auto-fit the window width to the active layout while keeping it inside the screen's visible frame
+- Added accessibility labels, values and header traits across the panel
+
+#### Improvements
+- Version label is now read from the bundle's `CFBundleShortVersionString` instead of being hardcoded in the view
+- New application icon set (16 - 1024 px)
+- Localized strings now use a unified `localized(_:fallback:)` helper with inline fallback text
+- Updated version number to 4.0.0
 
 ### Version 3.2.0
 
