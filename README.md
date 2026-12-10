@@ -1,6 +1,6 @@
 # myPanel
 
-Version: 4.1.0
+Version: 4.1.1
 
 ## Overview
 
@@ -23,6 +23,16 @@ myPanel is a lightweight macOS application built with SwiftUI designed to manage
 - Version information display
 
 ## Changelog
+
+### Version 4.1.1 (2026-12-10)
+
+#### Bug Fixes
+- Fixed the quota refresh timer stopping after the first cycle. `Timer.publish` was bound to the view and got reset on every re-render, so the 300-second refresh never fired again
+- Refresh and countdown timers are now owned by `MMXQuotaStore` and started through `start()`, so they keep running independently of view updates
+- Timers are invalidated in `stop()` when the panel disappears, avoiding duplicate refresh loops
+
+#### Improvements
+- Updated version number to 4.1.1
 
 ### Version 4.1.0 (2026-12-10)
 

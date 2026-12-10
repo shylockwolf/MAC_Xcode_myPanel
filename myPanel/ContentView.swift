@@ -91,13 +91,10 @@ struct ContentView: View {
         .onAppear {
             loadConfig()
             refreshExternalDrives()
-            quotaStore.refresh()
+            quotaStore.start()
         }
-        .onReceive(Timer.publish(every: 300, on: .main, in: .common).autoconnect()) { _ in
-            quotaStore.refresh()
-        }
-        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
-            quotaStore.tick()
+        .onDisappear {
+            quotaStore.stop()
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
             refreshExternalDrives()

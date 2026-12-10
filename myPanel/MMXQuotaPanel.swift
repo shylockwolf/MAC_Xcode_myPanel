@@ -103,7 +103,40 @@ final class MMXQuotaStore: ObservableObject {
     @Published private(set) var fetchedAt = Date()
     @Published private(set) var now = Date()
 
-    /// 首次加载；定时刷新由 ContentView 的 Timer 驱动。
+    private var autoRefreshTimer: Timer?
+    private var countdownTimer: Timer?
+
+    /// 启动一次加载并建立应用级定时器；Timer 由 store 持有，避免随视图重绘被重置。
+    func start() {
+        guard autoRefreshTimer == nil else { return }
+        refresh()
+
+        let refreshTimer = Timer(timeInterval: 300, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refresh()
+            }
+        }
+        refreshTimer.tolerance = 5
+        RunLoop.main.add(refreshTimer, forMode: .common)
+        autoRefreshTimer = refreshTimer
+
+        let clockTimer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.tick()
+            }
+        }
+        clockTimer.tolerance = 2
+        RunLoop.main.add(clockTimer, forMode: .common)
+        countdownTimer = clockTimer
+    }
+
+    func stop() {
+        autoRefreshTimer?.invalidate()
+        autoRefreshTimer = nil
+        countdownTimer?.invalidate()
+        countdownTimer = nil
+    }
+
     func refresh() {
         guard !isRefreshing else { return }
         isRefreshing = true
