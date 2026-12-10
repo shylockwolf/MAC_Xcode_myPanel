@@ -1,6 +1,6 @@
 # myPanel
 
-Version: 4.0.1
+Version: 4.1.0
 
 ## Overview
 
@@ -16,12 +16,27 @@ myPanel is a lightweight macOS application built with SwiftUI designed to manage
 - External drive detection and ejection
 - Card-based shortcut tiles showing file name and parent directory
 - Shortcut capacity meter with usage progress bar
+- MINIMAX TokenPlan quota panel with remaining quota, progress bars and reset countdown
 - Single-column / four-column layout picker with adaptive grid
 - Hidden title bar window with content-based resizing
 - Clean and intuitive user interface with consistent layout
 - Version information display
 
 ## Changelog
+
+### Version 4.1.0 (2026-12-10)
+
+#### New Features
+- Added a MINIMAX TokenPlan quota panel (`MMXQuotaPanel.swift`) that reads live quota data through the `mmx quota` command
+- Full quota card in the four-column layout: per-model remaining quota and weekly remaining quota with progress bars, the weekly period, a reset countdown and a manual refresh button
+- Compact quota summary card in the single-column layout
+- Remaining quota turns into a warning color once it drops below 20%
+- Panel width adjusted from 412 to 500 points to fit the quota card
+
+#### Improvements
+- Quota data refreshes automatically every 5 minutes, and the reset countdown updates every minute
+- Node.js runtime is resolved automatically at launch so the `mmx quota` subprocess works when the app is started from Finder
+- Updated version number to 4.1.0
 
 ### Version 4.0.1 (2026-12-04)
 
@@ -254,6 +269,10 @@ Launch the application and click a shortcut tile to assign a file or application
 
 Use the row stepper to set how many shortcut rows are shown (1-50), and the layout picker to switch between the single-column and four-column layouts. The panel remembers your shortcuts and layout automatically.
 
+### MINIMAX quota panel
+
+The header shows the remaining TokenPlan quota for each model. In the four-column layout it displays the remaining quota and weekly remaining quota with progress bars, the weekly period and a countdown to the next reset; in the single-column layout a compact summary is shown instead. Quota data is read from the `mmx quota` command, so the `mmx` CLI needs to be installed and on `PATH` (`~/.local/bin/mmx`, `/opt/homebrew/bin/mmx` or `/usr/local/bin/mmx`). When the command is unavailable the panel shows "配额不可用" instead of failing.
+
 ## Configuration
 
 The application stores its configuration in `~/Library/Application Support/shylockwolf.myPanel/myPanel.json`, including:
@@ -261,6 +280,8 @@ The application stores its configuration in `~/Library/Application Support/shylo
 - Number of shortcut rows
 - Current layout (single column or four columns)
 - Last modified timestamps of the assigned files
+
+Quota data is not persisted; it is fetched from `mmx quota` on launch and refreshed every 5 minutes.
 
 Configurations created by older versions are migrated automatically on first launch.
 

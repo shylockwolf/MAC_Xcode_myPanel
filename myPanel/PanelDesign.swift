@@ -10,6 +10,7 @@ enum PanelColors {
     static let line = Color(red: 0.43, green: 0.55, blue: 0.70).opacity(0.34)
     static let accent = Color(red: 0.015, green: 0.40, blue: 0.48)
     static let blue = Color(red: 0.22, green: 0.45, blue: 0.89)
+    static let success = Color(red: 0.13, green: 0.62, blue: 0.34)
     static let danger = Color(red: 0.67, green: 0.14, blue: 0.29)
 }
 

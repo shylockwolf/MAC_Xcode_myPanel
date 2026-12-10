@@ -26,7 +26,7 @@ private func logError(_ msg: String) { print("ERROR: \(msg)") }
 struct ContentView: View {
     private static let defaultItemCount = 9
     private static let maxColumns = 4
-    static let compactWidth: CGFloat = 412
+    static let compactWidth: CGFloat = 500
     static let defaultHeight: CGFloat = 690
     private static let appIcon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
 
@@ -38,6 +38,7 @@ struct ContentView: View {
     @State private var isEjecting = false
     @State private var ejectingDrive: URL?
     @StateObject private var ejectionWindowController = EjectionProgressWindowController()
+    @StateObject private var quotaStore = MMXQuotaStore()
 
     private var maxColumns: Int { Self.maxColumns }
     private var totalItems: Int { itemCount * maxColumns }
@@ -90,6 +91,13 @@ struct ContentView: View {
         .onAppear {
             loadConfig()
             refreshExternalDrives()
+            quotaStore.refresh()
+        }
+        .onReceive(Timer.publish(every: 300, on: .main, in: .common).autoconnect()) { _ in
+            quotaStore.refresh()
+        }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
+            quotaStore.tick()
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
             refreshExternalDrives()
@@ -124,6 +132,8 @@ struct ContentView: View {
             .lineLimit(1)
 
             Spacer(minLength: 6)
+
+            MMXQuotaPanel(store: quotaStore, compact: !isLargePanel)
 
             capacity
         }
