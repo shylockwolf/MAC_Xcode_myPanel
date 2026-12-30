@@ -123,6 +123,7 @@ struct PanelShortcutTile: View {
     let position: Int
     let action: () -> Void
     let clear: () -> Void
+    @Environment(\.panelLanguage) private var language
     @State private var isHovering = false
 
     private var isAssigned: Bool { !path.isEmpty }
@@ -135,15 +136,17 @@ struct PanelShortcutTile: View {
                 tileLabel
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(isAssigned ? "打开 \(fileURL.lastPathComponent)" : "为第 \(position) 个快捷位添加文件或应用"))
-            .help(isAssigned ? (path as NSString).abbreviatingWithTildeInPath : "选择文件或应用")
+            .accessibilityLabel(isAssigned ? language.text("打开 %@", fileURL.lastPathComponent)
+                                : language.text("为第 %@ 个快捷位添加文件或应用", String(position)))
+            .help(isAssigned ? (path as NSString).abbreviatingWithTildeInPath : language.text("选择文件或应用"))
 
             if isAssigned {
                 Rectangle()
                     .fill(PanelColors.line)
                     .frame(width: 1, height: 18)
                     .accessibilityHidden(true)
-                PanelIconButton(symbol: "trash", title: "移除 \(fileURL.lastPathComponent) 的快捷方式", hoverColor: PanelColors.danger, size: 26, action: clear)
+                PanelIconButton(symbol: "trash", title: language.text("移除 %@ 的快捷方式", fileURL.lastPathComponent),
+                                hoverColor: PanelColors.danger, size: 26, action: clear)
                     .padding(.horizontal, 7)
             }
         }
@@ -190,7 +193,7 @@ struct PanelShortcutTile: View {
                         .truncationMode(.head)
                 }
             } else {
-                Text("添加快捷方式")
+                Text(language.text("添加快捷方式"))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(isHovering ? PanelColors.ink : PanelColors.muted)
             }

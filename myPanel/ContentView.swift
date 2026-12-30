@@ -6,10 +6,6 @@ import Combine
 import os
 #endif
 
-private func localized(_ key: String, fallback: String) -> String {
-    Bundle.main.localizedString(forKey: key, value: fallback, table: nil)
-}
-
 #if canImport(os)
 private let logSubsystem = "com.noone.MAC_Xcode_myPanel"
 private let logCategory = "App"
@@ -23,7 +19,13 @@ private func logDebug(_ msg: String) { print("DEBUG: \(msg)") }
 private func logError(_ msg: String) { print("ERROR: \(msg)") }
 #endif
 
+private enum PanelMode: String {
+    case programs, quotas
+}
+
 struct ContentView: View {
+    @Binding var language: PanelLanguage
+
     private static let defaultItemCount = 9
     private static let maxColumns = 4
     static let compactWidth: CGFloat = 500
@@ -37,8 +39,9 @@ struct ContentView: View {
     @State private var externalDrives: [URL] = []
     @State private var isEjecting = false
     @State private var ejectingDrive: URL?
+    @AppStorage("panelMode") private var panelMode = PanelMode.programs
     @StateObject private var ejectionWindowController = EjectionProgressWindowController()
-    @StateObject private var quotaStore = MMXQuotaStore()
+    @StateObject private var quotaStore = QuotaStore()
 
     private var maxColumns: Int { Self.maxColumns }
     private var totalItems: Int { itemCount * maxColumns }
@@ -56,23 +59,32 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            hero
-                .padding(.horizontal, 22)
+            panelPicker
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .trailing) { languageButton.padding(.trailing, 22) }
                 .padding(.top, 29)
-                .padding(.bottom, 22)
-
-            shortcutsHeader
-                .padding(.horizontal, 22)
                 .padding(.bottom, 12)
 
-            shortcutGrid
-
-            driveShelf
+            hero
                 .padding(.horizontal, 22)
-                .padding(.top, 12)
-                .padding(.bottom, 16)
+                .padding(.bottom, 20)
+
+            if panelMode == .programs {
+                shortcutsHeader
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 12)
+
+                shortcutGrid
+
+                driveShelf
+                    .padding(.horizontal, 22)
+                    .padding(.top, 12)
+                    .padding(.bottom, 16)
+            } else {
+                QuotaDashboard(store: quotaStore)
+            }
         }
-        .frame(minWidth: 380, maxWidth: .infinity, minHeight: 360, maxHeight: .infinity)
+        .frame(minWidth: panelMode == .quotas ? 440 : 380, maxWidth: .infinity, minHeight: 360, maxHeight: .infinity)
         .background { PanelBackdrop() }
         .overlay(alignment: .topTrailing) {
             if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
@@ -86,15 +98,14 @@ struct ContentView: View {
                     .allowsHitTesting(false)
             }
         }
-        .background { PanelWindowReader(preferredWidth: isLargePanel ? 1120 : Self.compactWidth) }
+        .background { PanelWindowReader(preferredWidth: panelMode == .programs && isLargePanel ? 1120 : Self.compactWidth) }
         .preferredColorScheme(.light)
         .onAppear {
             loadConfig()
             refreshExternalDrives()
-            quotaStore.start()
         }
-        .onDisappear {
-            quotaStore.stop()
+        .onChange(of: language) { _, language in
+            ejectionWindowController.updateLanguage(language)
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
             refreshExternalDrives()
@@ -105,6 +116,30 @@ struct ContentView: View {
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didRenameVolumeNotification)) { _ in
             refreshExternalDrives()
         }
+    }
+
+    private var panelPicker: some View {
+        Picker(language.text("面板"), selection: $panelMode) {
+            Text(language.text("程序")).tag(PanelMode.programs)
+            Text(language.text("额度")).tag(PanelMode.quotas)
+        }
+        .labelsHidden()
+        .pickerStyle(.segmented)
+        .fixedSize()
+    }
+
+    private var languageButton: some View {
+        Button { language = language.other } label: {
+            Label(language.other.name, systemImage: "globe")
+                .font(.system(size: 11, weight: .semibold))
+                .padding(.horizontal, 8)
+                .frame(height: 25)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PanelControlStyle(color: PanelColors.blue))
+        .background(PanelColors.surface, in: RoundedRectangle(cornerRadius: 7))
+        .accessibilityLabel(language.text("切换为%@", language.other.name))
+        .help(language.text("切换为%@", language.other.name))
     }
 
     private var hero: some View {
@@ -122,7 +157,7 @@ struct ContentView: View {
                     .tracking(-1.9)
                     .foregroundStyle(PanelColors.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text("文件与应用启动台")
+                Text(language.text(panelMode == .programs ? "文件与应用启动台" : "订阅额度与 API 余额"))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(PanelColors.muted)
             }
@@ -130,9 +165,11 @@ struct ContentView: View {
 
             Spacer(minLength: 6)
 
-            MMXQuotaPanel(store: quotaStore, compact: !isLargePanel)
-
-            capacity
+            if panelMode == .programs {
+                capacity
+            } else {
+                PanelIconButton(symbol: "arrow.clockwise", title: language.text("刷新全部额度"), action: quotaStore.refreshAll)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -141,7 +178,7 @@ struct ContentView: View {
         let total = displayIndices.count
         let assigned = assignedCount
         return VStack(alignment: .leading, spacing: 5) {
-            Text("快捷位占用")
+            Text(language.text("快捷位占用"))
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(PanelColors.muted)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -172,20 +209,20 @@ struct ContentView: View {
         .background(PanelColors.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(PanelColors.line) }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("快捷位占用"))
-        .accessibilityValue(Text("已使用 \(assigned) 个，共 \(total) 个"))
+        .accessibilityLabel(language.text("快捷位占用"))
+        .accessibilityValue(language.text("已使用 %@ 个，共 %@ 个", String(assigned), String(total)))
     }
 
     private var shortcutsHeader: some View {
         HStack(spacing: 8) {
-            Text("快捷入口")
+            Text(language.text("快捷入口"))
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(PanelColors.ink)
                 .accessibilityAddTraits(.isHeader)
 
             Spacer(minLength: 4)
 
-            Text("行数")
+            Text(language.text("行数"))
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(PanelColors.muted)
                 .accessibilityHidden(true)
@@ -198,14 +235,14 @@ struct ContentView: View {
 
     private var rowStepper: some View {
         HStack(spacing: 1) {
-            PanelIconButton(symbol: "minus", title: "减少一行", size: 25) { updateItemCount(itemCount - 1) }
+            PanelIconButton(symbol: "minus", title: language.text("减少一行"), size: 25) { updateItemCount(itemCount - 1) }
                 .disabled(itemCount <= 1)
             Text(itemCount.formatted())
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
                 .foregroundStyle(PanelColors.ink)
                 .frame(minWidth: 19)
-                .accessibilityLabel(Text("\(itemCount) 行"))
-            PanelIconButton(symbol: "plus", title: "增加一行", size: 25) { updateItemCount(itemCount + 1) }
+                .accessibilityLabel(language.text("行数：%@", String(itemCount)))
+            PanelIconButton(symbol: "plus", title: language.text("增加一行"), size: 25) { updateItemCount(itemCount + 1) }
                 .disabled(itemCount >= 50)
         }
         .padding(3)
@@ -215,11 +252,11 @@ struct ContentView: View {
 
     private var layoutPicker: some View {
         HStack(spacing: 2) {
-            PanelIconButton(symbol: "rectangle.grid.1x2", title: "单列布局", color: isLargePanel ? PanelColors.muted : PanelColors.accent, selected: !isLargePanel, size: 27) {
+            PanelIconButton(symbol: "rectangle.grid.1x2", title: language.text("单列布局"), color: isLargePanel ? PanelColors.muted : PanelColors.accent, selected: !isLargePanel, size: 27) {
                 updateLayout(isLarge: false)
             }
             .accessibilityAddTraits(isLargePanel ? [] : .isSelected)
-            PanelIconButton(symbol: "square.grid.2x2", title: "大面板布局", color: isLargePanel ? PanelColors.accent : PanelColors.muted, selected: isLargePanel, size: 27) {
+            PanelIconButton(symbol: "square.grid.2x2", title: language.text("大面板布局"), color: isLargePanel ? PanelColors.accent : PanelColors.muted, selected: isLargePanel, size: 27) {
                 updateLayout(isLarge: true)
             }
             .accessibilityAddTraits(isLargePanel ? .isSelected : [])
@@ -256,7 +293,7 @@ struct ContentView: View {
                 PanelIcon(symbol: "externaldrive", size: 34)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("外接磁盘")
+                    Text(language.text("外接磁盘"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(PanelColors.ink)
                         .accessibilityAddTraits(.isHeader)
@@ -271,11 +308,11 @@ struct ContentView: View {
                 if driveOperationInProgress {
                     ProgressView()
                         .controlSize(.small)
-                        .accessibilityLabel(Text("正在弹出磁盘"))
+                        .accessibilityLabel(language.text("正在弹出磁盘"))
                 }
-                PanelIconButton(symbol: "arrow.clockwise", title: "刷新外接磁盘", action: refreshExternalDrives)
+                PanelIconButton(symbol: "arrow.clockwise", title: language.text("刷新外接磁盘"), action: refreshExternalDrives)
                 Button(action: ejectAllDrives) {
-                    Label("全部弹出", systemImage: "eject")
+                    Label(language.text("全部弹出"), systemImage: "eject")
                         .font(.system(size: 11, weight: .semibold))
                         .lineLimit(1)
                         .padding(.horizontal, 8)
@@ -307,9 +344,9 @@ struct ContentView: View {
     }
 
     private var driveStatus: String {
-        if driveOperationInProgress { return "正在弹出磁盘…" }
-        if externalDrives.isEmpty { return "未连接外接磁盘" }
-        return "已连接 \(externalDrives.count) 个磁盘"
+        if driveOperationInProgress { return language.text("正在弹出磁盘…") }
+        if externalDrives.isEmpty { return language.text("未连接外接磁盘") }
+        return language.text("已连接 %@ 个磁盘", String(externalDrives.count))
     }
 
     private func driveButton(for drive: URL) -> some View {
@@ -335,8 +372,8 @@ struct ContentView: View {
         }
         .buttonStyle(PanelControlStyle(color: PanelColors.ink))
         .background(PanelColors.raised, in: RoundedRectangle(cornerRadius: 7))
-        .accessibilityLabel(Text("弹出 \(drive.lastPathComponent)"))
-        .help("弹出 \(drive.lastPathComponent)")
+        .accessibilityLabel(language.text("弹出 %@", drive.lastPathComponent))
+        .help(language.text("弹出 %@", drive.lastPathComponent))
         .disabled(driveOperationInProgress)
     }
 
@@ -365,7 +402,8 @@ struct ContentView: View {
     
     private func selectFile(index: Int) {
         let panel = NSOpenPanel()
-        panel.title = "为第 \(slotNumber(for: index)) 个快捷位选择文件"
+        panel.title = language.text("为第 %@ 个快捷位选择文件", String(slotNumber(for: index)))
+        panel.prompt = language.text("选择")
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
@@ -390,21 +428,21 @@ struct ContentView: View {
     private func openFile(index: Int) {
         let filePath = selectedFiles[index]
         guard !filePath.isEmpty else {
-            showAlert(title: localized("warning", fallback: "警告"), message: localized("not_selected_file", fallback: "未选择文件"))
+            showAlert(title: language.text("警告"), message: language.text("未选择文件"))
             return
         }
         let fileURL = URL(fileURLWithPath: filePath)
         let isFile = FileManager.default.fileExists(atPath: filePath)
         let isAppBundle = fileURL.pathExtension == "app" && FileManager.default.fileExists(atPath: filePath)
         guard isFile || isAppBundle else {
-            showAlert(title: localized("warning", fallback: "警告"), message: localized("open_failed", fallback: "打开失败"))
+            showAlert(title: language.text("警告"), message: language.text("打开失败"))
             return
         }
         if isAppBundle {
             let config = NSWorkspace.OpenConfiguration()
             NSWorkspace.shared.openApplication(at: fileURL, configuration: config) { (app, error) in
                 if let error = error {
-                    showAlert(title: localized("warning", fallback: "警告"), message: error.localizedDescription)
+                    showAlert(title: language.text("警告"), message: language.text("打开失败：%@", error.localizedDescription))
                     logError("打开失败: \(error.localizedDescription)")
                 } else {
                     logInfo("已打开 \(index + 1): \(filePath)")
@@ -414,7 +452,7 @@ struct ContentView: View {
             if NSWorkspace.shared.open(fileURL) {
                 logInfo("已打开 \(index + 1): \(filePath)")
             } else {
-                showAlert(title: localized("warning", fallback: "警告"), message: localized("open_failed", fallback: "打开失败"))
+                showAlert(title: language.text("警告"), message: language.text("打开失败"))
                 logError("打开失败: 无法打开文件")
             }
         }
@@ -466,7 +504,7 @@ struct ContentView: View {
         alert.messageText = title
         alert.informativeText = message
         alert.alertStyle = .warning
-        alert.addButton(withTitle: localized("ok", fallback: "确定"))
+        alert.addButton(withTitle: language.text("确定"))
         alert.runModal()
     }
     
@@ -566,7 +604,8 @@ struct ContentView: View {
                 if !ejected {
                     await MainActor.run {
                         logError("磁盘弹出超时（10秒）: \(driveURL.path)")
-                        self.showAlert(title: "弹出失败", message: "磁盘弹出超时（等待10秒）: \(driveURL.lastPathComponent)")
+                        self.showAlert(title: language.text("弹出失败"),
+                                       message: language.text("磁盘弹出超时（等待 10 秒）：%@", driveURL.lastPathComponent))
                     }
                 }
             }
@@ -576,16 +615,16 @@ struct ContentView: View {
     private func ejectAllDrives() {
         guard !externalDrives.isEmpty, !driveOperationInProgress else { return }
         isEjecting = true
-        var logs: [String] = ["开始弹出所有外接设备..."]
+        var logs = [PanelMessage("开始弹出所有外接设备…")]
         ejectionWindowController.updateLogs(logs)
-        ejectionWindowController.showWindow()
+        ejectionWindowController.showWindow(language: language)
         
         Task {
             let drivesToEject = externalDrives
             var failedDrives: [(URL, String)] = []
             
             for driveURL in drivesToEject {
-                logs.append("正在弹出: \(driveURL.lastPathComponent)")
+                logs.append(PanelMessage("正在弹出：%@", driveURL.lastPathComponent))
                 await MainActor.run {
                     ejectionWindowController.updateLogs(logs)
                 }
@@ -593,7 +632,7 @@ struct ContentView: View {
                 do {
                     try NSWorkspace.shared.unmountAndEjectDevice(at: driveURL)
                     logInfo("已弹出设备: \(driveURL.path)")
-                    logs.append("✓ 成功弹出: \(driveURL.lastPathComponent)")
+                    logs.append(PanelMessage("✓ 成功弹出：%@", driveURL.lastPathComponent))
                     await MainActor.run {
                         ejectionWindowController.updateLogs(logs)
                     }
@@ -601,7 +640,7 @@ struct ContentView: View {
                     let nsError = error as NSError
                     if nsError.domain == "NSOSStatusErrorDomain" && nsError.code == -35 {
                         logInfo("磁盘已经顺利弹出: \(driveURL.path)")
-                        logs.append("✓ 磁盘已经顺利弹出: \(driveURL.lastPathComponent)")
+                        logs.append(PanelMessage("✓ 磁盘已经顺利弹出：%@", driveURL.lastPathComponent))
                         await MainActor.run {
                             ejectionWindowController.updateLogs(logs)
                         }
@@ -635,7 +674,7 @@ struct ContentView: View {
                             newStillFailed.append((driveURL, errorMsg))
                         } else {
                             logInfo("磁盘实际已成功弹出: \(driveURL.path)")
-                            logs.append("✓ 成功弹出: \(driveURL.lastPathComponent)")
+                            logs.append(PanelMessage("✓ 成功弹出：%@", driveURL.lastPathComponent))
                             await MainActor.run {
                                 ejectionWindowController.updateLogs(logs)
                             }
@@ -649,14 +688,14 @@ struct ContentView: View {
                 let succeeded = stillFailed.isEmpty
                 for (driveURL, _) in stillFailed {
                     logError("磁盘弹出超时（10秒）: \(driveURL.path)")
-                    logs.append("✗ 弹出失败: \(driveURL.lastPathComponent)")
+                    logs.append(PanelMessage("✗ 弹出失败：%@", driveURL.lastPathComponent))
                 }
                 self.refreshExternalDrives()
                 ejectionWindowController.updateLogs(logs, finished: true, succeeded: succeeded)
 
                 if !succeeded {
                     let messages = stillFailed.map { $0.0.lastPathComponent }.joined(separator: "\n")
-                    self.showAlert(title: "部分设备弹出失败", message: messages)
+                    self.showAlert(title: language.text("部分磁盘弹出失败"), message: messages)
                 }
 
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
@@ -670,16 +709,16 @@ struct ContentView: View {
 
 class EjectionProgressWindowController: ObservableObject {
     private var window: NSPanel?
-    private var logs: [String] = []
+    private var logs: [PanelMessage] = []
 
-    func showWindow() {
+    func showWindow(language: PanelLanguage) {
         let panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 410, height: 270),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
-        panel.title = "弹出外接磁盘"
+        panel.title = language.text("弹出外接磁盘")
         panel.appearance = NSAppearance(named: .aqua)
         panel.isFloatingPanel = true
         panel.level = .floating
@@ -689,7 +728,11 @@ class EjectionProgressWindowController: ObservableObject {
         panel.makeKeyAndOrderFront(nil)
     }
 
-    func updateLogs(_ newLogs: [String], finished: Bool = false, succeeded: Bool = false) {
+    func updateLanguage(_ language: PanelLanguage) {
+        window?.title = language.text("弹出外接磁盘")
+    }
+
+    func updateLogs(_ newLogs: [PanelMessage], finished: Bool = false, succeeded: Bool = false) {
         logs = newLogs
         if let hostingView = window?.contentView as? NSHostingView<EjectionProgressView> {
             hostingView.rootView = EjectionProgressView(logs: newLogs, finished: finished, succeeded: succeeded)
@@ -703,7 +746,8 @@ class EjectionProgressWindowController: ObservableObject {
 }
 
 private struct EjectionProgressView: View {
-    let logs: [String]
+    @AppStorage(PanelLanguage.preferenceKey) private var language = PanelLanguage.chinese
+    let logs: [PanelMessage]
     var finished = false
     var succeeded = false
 
@@ -726,9 +770,9 @@ private struct EjectionProgressView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(logs.indices, id: \.self) { index in
-                            Text(logs[index])
+                            Text(logs[index].text(in: language))
                                 .font(.system(size: 12))
-                                .foregroundStyle(logColor(logs[index]))
+                                .foregroundStyle(logColor(logs[index].key))
                                 .id(index)
                         }
                     }
@@ -748,8 +792,8 @@ private struct EjectionProgressView: View {
     }
 
     private var status: String {
-        if !finished { return "正在弹出磁盘" }
-        return succeeded ? "所有磁盘已弹出" : "部分磁盘弹出失败"
+        if !finished { return language.text("正在弹出磁盘") }
+        return language.text(succeeded ? "所有磁盘已弹出" : "部分磁盘弹出失败")
     }
 
     private func logColor(_ log: String) -> Color {

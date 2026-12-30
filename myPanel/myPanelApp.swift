@@ -9,9 +9,13 @@ import SwiftUI
 
 @main
 struct myPanelApp: App {
+    @AppStorage(PanelLanguage.preferenceKey) private var language = PanelLanguage.chinese
+
     var body: some Scene {
         WindowGroup("myPanel") {
-            ContentView()
+            ContentView(language: $language)
+                .environment(\.panelLanguage, language)
+                .environment(\.locale, language.locale)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)

@@ -1,28 +1,50 @@
 # myPanel
 
-Version: 4.1.1
+**English** · [简体中文](README.zh-CN.md)
 
-## Overview
+**Version 5.0.0 · Build 8**
 
-myPanel is a lightweight macOS application built with SwiftUI designed to manage and access frequently used files and applications through a simple panel interface. Users can quickly select and open their frequently used files with a clean and intuitive UI.
+myPanel is a SwiftUI app for macOS that combines a file and app launcher with a subscription quota and API balance dashboard.
 
-## Features
+## Install
 
-- Quick file and application access panel (configurable 1-50 rows)
-- Persistent storage of last opened files
-- Support for both regular files and .app applications
-- File/application icon display for each item
-- Per-item clear button to remove a shortcut
-- External drive detection and ejection
-- Card-based shortcut tiles showing file name and parent directory
-- Shortcut capacity meter with usage progress bar
-- MINIMAX TokenPlan quota panel with remaining quota, progress bars and reset countdown
-- Single-column / four-column layout picker with adaptive grid
-- Hidden title bar window with content-based resizing
-- Clean and intuitive user interface with consistent layout
-- Version information display
+1. Clone the repository and open `myPanel.xcodeproj` in Xcode.
+2. Select the `myPanel` scheme and press ⌘R to build and run.
+3. To install the app, build the Release configuration and copy `myPanel.app` into `/Applications`.
+
+## Programs
+
+Select **Programs** (程序) to open the launcher. Click an empty slot to assign a file or `.app` bundle. Click an assigned tile to open it or use the trash button to clear the shortcut. The tiles show the icon, file name, and parent folder.
+
+Use the row stepper to show 1–50 rows and the layout picker to choose a single column or the adaptive four-column layout. The header shows how many slots are in use. The external drive panel supports refreshing the drive list and ejecting one or all drives.
+
+## Quotas
+
+Select **Quotas** (额度) to view the accounts. Use the gear beside each entry to set its display name and connection details.
+
+| Entry | Source and settings | What you see |
+| --- | --- | --- |
+| Local Codex | Uses a ChatGPT session from local `codex login`. Set `CODEX_HOME` in the entry settings if you use a different login directory. | Remaining subscription quota, progress bars, and reset countdowns for the windows Codex reports. |
+| Codex SSH | Uses the remote CLI’s saved ChatGPT session over passwordless SSH. The remote host needs `codex` on its CLI path. The default host is `apple@100.97.111.51`. The host and optional SSH private key path are editable. | The same subscription quota metrics as Local Codex. |
+| MiniMax | Reads quota using the local `mmx quota show` command. Leave the Token Plan Key blank to use the local `mmx auth login`, or enter a Token Plan key for this entry. | Remaining quota, weekly quota, and reset countdown. |
+| DeepSeek 1–3 | Paste a separate DeepSeek API key into each entry. All three display names are independently editable. | Total balance in the currency returned by DeepSeek. |
+
+The dashboard refreshes when opened and every five minutes while it is visible. Use the refresh button in the header to update all entries immediately. Reset countdowns update every minute.
+
+## Language and storage
+
+- Use the **English / 中文** button in the top-right of the window to switch the launcher, dashboard, settings, and app messages. The app remembers the selection across restarts. System menus follow macOS language settings.
+- Shortcut paths, row count, layout, and file modification timestamps are saved in `~/Library/Application Support/shylockwolf.myPanel/myPanel.json`. Older shortcut configurations migrate automatically on launch.
+- The selected view and language, account names, and CLI connection settings are saved in macOS preferences.
+- API keys entered into myPanel are stored in macOS Keychain under `shylockwolf.myPanel.quota`. The dashboard keeps quota and balance readings in memory.
 
 ## Changelog
+
+### Version 5.0.0 · Build 8
+
+- Added a dedicated quota view for local and SSH Codex subscriptions, MiniMax Token Plan and three DeepSeek balances.
+- Moved the MiniMax quota card out of the program view. Quotas refresh while the quota view is open.
+- Added a Chinese / English switch that updates the interface and saves the language selection.
 
 ### Version 4.1.1 (2026-12-10)
 
@@ -76,10 +98,10 @@ myPanel is a lightweight macOS application built with SwiftUI designed to manage
 ### Version 3.2.0
 
 #### Bug Fixes
-- 修复首次运行/无旧配置时 `~/Library/Application Support/shylockwolf.myPanel/` 目录不存在导致配置文件无法写入的问题（选择后重启丢失）
-- ConfigManager 现在在初始化阶段即确保配置目录存在
-- saveConfig 增加双重目录创建保险（幂等 `createDirectory`）
-- saveConfig 增加控制台打印，成功/失败路径可在 Xcode 控制台直接查看，便于排障
+- Fixed shortcut selections being lost after restart when the initial configuration directory `~/Library/Application Support/shylockwolf.myPanel/` did not exist.
+- `ConfigManager` now creates the configuration directory during initialization.
+- `saveConfig` also ensures the directory exists with an idempotent `createDirectory` call.
+- Configuration save successes and failures, including the path, are logged in the Xcode console.
 
 #### Improvements
 - Updated version number to 3.2.0
@@ -262,42 +284,9 @@ myPanel is a lightweight macOS application built with SwiftUI designed to manage
 - Simple panel interface
 - Configuration file support
 
-## Installation
-
-1. Clone the repository
-2. Open `myPanel.xcodeproj` in Xcode
-3. Build and run the application (⌘R)
-
-To install it as a regular app, build the `Release` configuration and copy `myPanel.app` into `/Applications`.
-
-## Usage
-
-Launch the application and click a shortcut tile to assign a file or application to it. Click an assigned tile to open it. Each tile displays:
-- The file/application icon
-- The file name and its parent directory
-- A clear button (trash icon) to remove the shortcut
-
-Use the row stepper to set how many shortcut rows are shown (1-50), and the layout picker to switch between the single-column and four-column layouts. The panel remembers your shortcuts and layout automatically.
-
-### MINIMAX quota panel
-
-The header shows the remaining TokenPlan quota for each model. In the four-column layout it displays the remaining quota and weekly remaining quota with progress bars, the weekly period and a countdown to the next reset; in the single-column layout a compact summary is shown instead. Quota data is read from the `mmx quota` command, so the `mmx` CLI needs to be installed and on `PATH` (`~/.local/bin/mmx`, `/opt/homebrew/bin/mmx` or `/usr/local/bin/mmx`). When the command is unavailable the panel shows "配额不可用" instead of failing.
-
-## Configuration
-
-The application stores its configuration in `~/Library/Application Support/shylockwolf.myPanel/myPanel.json`, including:
-- Shortcut paths for every slot
-- Number of shortcut rows
-- Current layout (single column or four columns)
-- Last modified timestamps of the assigned files
-
-Quota data is not persisted; it is fetched from `mmx quota` on launch and refreshed every 5 minutes.
-
-Configurations created by older versions are migrated automatically on first launch.
-
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Pull requests are welcome. For changes to features, installation, or configuration, update this file and the [Chinese README](README.zh-CN.md) together.
 
 ## License
 
