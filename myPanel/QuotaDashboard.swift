@@ -117,6 +117,7 @@ private struct QuotaAccountEditor: View {
     @State private var name = ""
     @State private var source = ""
     @State private var sshIdentity = ""
+    @State private var sshProxy = ""
     @State private var key = ""
     @State private var originalKey = ""
     @State private var error: PanelMessage?
@@ -154,6 +155,12 @@ private struct QuotaAccountEditor: View {
                         TextField(language.text("留空沿用本机 SSH 配置"), text: $sshIdentity)
                             .accessibilityLabel(language.text("SSH 私钥路径"))
                     }
+                    VStack(alignment: .leading, spacing: 6) {
+                        let label = language.text("远端 HTTP 代理（可选）")
+                        Text(label)
+                        TextField("http://127.0.0.1:7890", text: $sshProxy)
+                            .accessibilityLabel(label)
+                    }
                 }
             }
             if let error {
@@ -178,6 +185,7 @@ private struct QuotaAccountEditor: View {
             name = store.customName(for: account) ?? ""
             source = settings.source.isEmpty ? account.defaultSource : settings.source
             sshIdentity = settings.sshIdentity ?? ""
+            sshProxy = settings.sshProxy ?? ""
             do {
                 key = try store.key(for: account)
                 originalKey = key
@@ -191,7 +199,7 @@ private struct QuotaAccountEditor: View {
     private func save() {
         do {
             let settings = QuotaAccountSettings(name: name, source: source == account.defaultSource ? "" : source,
-                                                sshIdentity: sshIdentity)
+                                                sshIdentity: sshIdentity, sshProxy: sshProxy)
             try store.save(account, settings: settings, key: key, originalKey: originalKey)
             dismiss()
         } catch {

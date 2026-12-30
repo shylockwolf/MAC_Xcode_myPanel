@@ -79,6 +79,7 @@
 "SSH 私钥路径（可选）" = "SSH Private Key Path (Optional)";
 "留空沿用本机 SSH 配置" = "Leave blank to use your local SSH configuration";
 "SSH 私钥路径" = "SSH Private Key Path";
+"远端 HTTP 代理（可选）" = "Remote HTTP Proxy (Optional)";
 "取消" = "Cancel";
 "保存" = "Save";
 
@@ -88,6 +89,7 @@
 "找不到登录目录，请在设置中选择已登录的 CODEX_HOME。" = "Login directory not found. Set CODEX_HOME to a directory with a saved login.";
 "无法初始化 Codex，请检查本机 CLI 版本和配置。" = "Could not initialize Codex. Check the local CLI version and configuration.";
 "无法读取 Codex 登录状态。" = "Could not read the Codex login status.";
+"无法读取远端 Codex 登录状态，请检查远端网络或代理。" = "Could not read the remote Codex login status. Check the remote network or proxy.";
 "请在本机用 ChatGPT 账号运行 codex login。" = "Run codex login locally and sign in with ChatGPT.";
 "请在远端用 ChatGPT 账号运行 codex login。" = "Run codex login on the remote host and sign in with ChatGPT.";
 "无法读取订阅额度，请检查登录状态和网络。" = "Could not read the subscription quota. Check the login and network connection.";
@@ -109,6 +111,7 @@
 "请输入 SSH 地址，例如 apple@100.97.111.51。" = "Enter an SSH host, such as apple@100.97.111.51.";
 "请输入 CODEX_HOME 的绝对路径。" = "Enter an absolute path for CODEX_HOME.";
 "请输入 SSH 私钥的绝对路径。" = "Enter an absolute path for the SSH private key.";
+"请输入远端 HTTP 代理地址，例如 http://127.0.0.1:7890。" = "Enter a remote HTTP proxy address, such as http://127.0.0.1:7890.";
 "请粘贴 API Key，去掉其中的空格或换行。" = "Paste the API key without spaces or line breaks.";
 "请在设置中粘贴 API Key。" = "Paste an API key in settings.";
 "读取失败，请检查连接后重试。" = "Could not refresh. Check the connection and try again.";

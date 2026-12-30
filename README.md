@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-**Version 5.0.0 · Build 8**
+**Version 5.0.1 · Build 10**
 
 myPanel is a SwiftUI app for macOS that combines a file and app launcher with a subscription quota and API balance dashboard.
 
@@ -25,7 +25,7 @@ Select **Quotas** (额度) to view the accounts. Use the gear beside each entry 
 | Entry | Source and settings | What you see |
 | --- | --- | --- |
 | Local Codex | Uses a ChatGPT session from local `codex login`. Set `CODEX_HOME` in the entry settings if you use a different login directory. | Remaining subscription quota, progress bars, and reset countdowns for the windows Codex reports. |
-| Codex SSH | Uses the remote CLI’s saved ChatGPT session over passwordless SSH. The remote host needs `codex` on its CLI path. The default host is `apple@100.97.111.51`. The host and optional SSH private key path are editable. | The same subscription quota metrics as Local Codex. |
+| Codex SSH | Uses the remote CLI’s saved ChatGPT session over passwordless SSH. The remote host needs `codex` on its CLI path. The default host is `apple@100.97.111.51`. The host, optional SSH private key path, and optional HTTP proxy on the remote host are editable. | The same subscription quota metrics as Local Codex. |
 | MiniMax | Reads quota using the local `mmx quota show` command. Leave the Token Plan Key blank to use the local `mmx auth login`, or enter a Token Plan key for this entry. | Remaining quota, weekly quota, and reset countdown. |
 | DeepSeek 1–3 | Paste a separate DeepSeek API key into each entry. All three display names are independently editable. | Total balance in the currency returned by DeepSeek. |
 
@@ -40,7 +40,11 @@ The dashboard refreshes when opened and every five minutes while it is visible. 
 
 ## Changelog
 
-### Version 5.0.0 · Build 8
+### Version 5.0.1 · Build 10
+
+- Added an optional remote HTTP proxy for the Codex SSH quota check. It applies only to the remote Codex process launched by myPanel.
+
+### Version 5.0.0
 
 - Added a dedicated quota view for local and SSH Codex subscriptions, MiniMax Token Plan and three DeepSeek balances.
 - Moved the MiniMax quota card out of the program view. Quotas refresh while the quota view is open.

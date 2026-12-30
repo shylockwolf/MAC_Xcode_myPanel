@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文**
 
-**版本 5.0.0 · 构建号 8**
+**版本 5.0.1 · 构建号 10**
 
 myPanel 是一款用 SwiftUI 开发的 macOS 应用，提供文件与应用启动台，以及订阅额度和 API 余额面板。
 
@@ -25,7 +25,7 @@ myPanel 是一款用 SwiftUI 开发的 macOS 应用，提供文件与应用启�
 | 条目 | 来源与设置 | 显示内容 |
 | --- | --- | --- |
 | Codex 本机 | 使用本机 `codex login` 的 ChatGPT 登录。如果使用其他登录目录，可以在条目设置里修改 `CODEX_HOME`。 | 按 Codex 返回的窗口显示订阅剩余额度、进度条和重置倒计时。 |
-| Codex SSH | 通过免密 SSH 使用远端 CLI 已保存的 ChatGPT 登录，远端的命令路径需包含 `codex`。默认地址为 `apple@100.97.111.51`，可修改地址和可选的 SSH 私钥路径。 | 与本机 Codex 相同的订阅额度指标。 |
+| Codex SSH | 通过免密 SSH 使用远端 CLI 已保存的 ChatGPT 登录，远端的命令路径需包含 `codex`。默认地址为 `apple@100.97.111.51`，可修改地址，并可设置 SSH 私钥路径及远端 HTTP 代理。 | 与本机 Codex 相同的订阅额度指标。 |
 | MiniMax | 通过本机 `mmx quota show` 读取。Token Plan Key 留空时使用本机 `mmx auth login`，也可为此条目填写 Token Plan Key。 | 剩余额度、周剩余额度和重置倒计时。 |
 | DeepSeek 1–3 | 可分别粘贴 DeepSeek API Key，三个显示名称都能独立修改。 | 按 DeepSeek 返回的币种显示总余额。 |
 
@@ -40,7 +40,11 @@ myPanel 是一款用 SwiftUI 开发的 macOS 应用，提供文件与应用启�
 
 ## 更新日志
 
-### 版本 5.0.0 · 构建号 8
+### 版本 5.0.1 · 构建号 10
+
+- Codex SSH 支持设置远端 HTTP 代理，仅用于 myPanel 启动的远端 Codex 查询进程。
+
+### 版本 5.0.0
 
 - 新增独立的额度页，显示本机和 SSH Codex 订阅额度、MiniMax Token Plan 额度及三个 DeepSeek 余额。
 - 将 MiniMax 额度卡片从程序页移到额度页。打开额度页时刷新额度。

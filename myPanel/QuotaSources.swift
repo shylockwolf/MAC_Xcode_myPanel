@@ -56,7 +56,19 @@ nonisolated enum QuotaSources {
         enum CodingKeys: String, CodingKey { case balanceInfos = "balance_infos" }
     }
 
-    static func codex(home: String? = nil, sshTarget: String? = nil, sshIdentity: String? = nil) async throws -> CodexQuota {
+    static func validatedSSHProxy(_ value: String?) throws -> String? {
+        guard let address = value?.trimmingCharacters(in: .whitespacesAndNewlines), !address.isEmpty else { return nil }
+        // This value is passed to a remote shell. Only allow an HTTP(S) proxy host and port.
+        guard address.range(of: #"\Ahttps?://[A-Za-z0-9.\[\]:-]+:[0-9]+\z"#, options: .regularExpression) != nil,
+              let url = URLComponents(string: address), let host = url.host, !host.isEmpty,
+              let port = url.port, (1...65535).contains(port) else {
+            throw QuotaReadError("请输入远端 HTTP 代理地址，例如 http://127.0.0.1:7890。")
+        }
+        return address
+    }
+
+    static func codex(home: String? = nil, sshTarget: String? = nil, sshIdentity: String? = nil,
+                      sshProxy: String? = nil) async throws -> CodexQuota {
         try await runCLI {
             var environment = CLIProcess.environment()
             for key in ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_PERSONAL_ACCESS_TOKEN"] {
@@ -65,7 +77,14 @@ nonisolated enum QuotaSources {
             let cli: CLIProcess
             let initializationError: String
             if let sshTarget {
-                let command = #"export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.workbuddy/binaries/node/current/bin:/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path"; unset OPENAI_API_KEY CODEX_API_KEY CODEX_PERSONAL_ACCESS_TOKEN; exec codex app-server"#
+                let setup = #"export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.workbuddy/binaries/node/current/bin:/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-path"; unset OPENAI_API_KEY CODEX_API_KEY CODEX_PERSONAL_ACCESS_TOKEN; "#
+                let command: String
+                if let proxy = try validatedSSHProxy(sshProxy) {
+                    let variables = ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"].map { "\($0)='\(proxy)'" }
+                    command = setup + "export \(variables.joined(separator: " ")); exec codex --disable respect_system_proxy app-server"
+                } else {
+                    command = setup + "exec codex app-server"
+                }
                 var arguments = [
                     "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ForwardAgent=no",
                     "-o", "ClearAllForwardings=yes"
@@ -98,7 +117,8 @@ nonisolated enum QuotaSources {
             let _: EmptyResponse = try readReply(cli, id: 0, error: initializationError)
             try cli.send(["method": "initialized"])
             try cli.send(["id": 1, "method": "account/read", "params": ["refreshToken": false]])
-            let account: CodexAccount = try readReply(cli, id: 1, error: "无法读取 Codex 登录状态。")
+            let accountError = sshTarget == nil ? "无法读取 Codex 登录状态。" : "无法读取远端 Codex 登录状态，请检查远端网络或代理。"
+            let account: CodexAccount = try readReply(cli, id: 1, error: accountError)
             guard account.account?.type == "chatgpt" else {
                 throw QuotaReadError(sshTarget == nil ? "请在本机用 ChatGPT 账号运行 codex login。" : "请在远端用 ChatGPT 账号运行 codex login。")
             }

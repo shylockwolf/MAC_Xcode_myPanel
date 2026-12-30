@@ -36,6 +36,7 @@ struct QuotaAccountSettings: Codable {
     var name: String = ""
     var source: String = ""
     var sshIdentity: String?
+    var sshProxy: String?
 }
 
 enum QuotaValue {
@@ -119,6 +120,7 @@ final class QuotaStore: ObservableObject {
         let trimmedSource = draft.source.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedIdentity = draft.sshIdentity?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let sshIdentity = trimmedIdentity.isEmpty ? nil : trimmedIdentity
+        let sshProxy = try QuotaSources.validatedSSHProxy(draft.sshProxy)
         let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
         if account == .codexSSH, !trimmedSource.isEmpty,
            trimmedSource.range(of: #"^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*@)?[A-Za-z0-9][A-Za-z0-9_.-]*$"#,
@@ -134,9 +136,10 @@ final class QuotaStore: ObservableObject {
         }
         let keyChanged = account.acceptsKey && trimmedKey != originalKey
         let saved = settings(for: account)
-        let sourceChanged = trimmedSource != saved.source || sshIdentity != saved.sshIdentity
+        let sourceChanged = trimmedSource != saved.source || sshIdentity != saved.sshIdentity || sshProxy != saved.sshProxy
         var updated = settings
-        updated[account.rawValue] = QuotaAccountSettings(name: trimmedName, source: trimmedSource, sshIdentity: sshIdentity)
+        updated[account.rawValue] = QuotaAccountSettings(name: trimmedName, source: trimmedSource,
+                                                        sshIdentity: sshIdentity, sshProxy: sshProxy)
         let encoded = try JSONEncoder().encode(updated)
         if keyChanged {
             guard trimmedKey.utf8.allSatisfy({ (33...126).contains($0) }) else {
@@ -175,7 +178,8 @@ final class QuotaStore: ObservableObject {
                     let path = NSString(string: source).expandingTildeInPath
                     value = .codex(try await QuotaSources.codex(home: path))
                 case .codexSSH:
-                    value = .codex(try await QuotaSources.codex(sshTarget: source, sshIdentity: setting.sshIdentity))
+                    value = .codex(try await QuotaSources.codex(sshTarget: source, sshIdentity: setting.sshIdentity,
+                                                               sshProxy: setting.sshProxy))
                 case .miniMax:
                     let quota = try await QuotaSources.miniMax(key: QuotaKeys.read(account))
                     value = .miniMax(quota, fetchedAt: .now)
