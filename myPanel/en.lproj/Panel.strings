@@ -65,6 +65,7 @@
 "重置" = "Reset";
 "读取中…" = "Loading…";
 "待刷新" = "Waiting to refresh";
+"点击刷新按钮读取额度。" = "Click refresh to load quota.";
 "上次数据 · %@" = "Last reading · %@";
 "刷新 %@" = "Refresh %@";
 "设置 %@" = "Settings for %@";

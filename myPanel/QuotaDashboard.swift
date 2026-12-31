@@ -53,7 +53,7 @@ struct QuotaDashboard: View {
                     codexRow(secondary, fallback: "长周期剩余")
                 }
             }
-            QuotaStatusNote(status: status)
+            QuotaStatusNote(status: status, idleMessage: "点击刷新按钮读取额度。")
         }
     }
 
@@ -256,6 +256,7 @@ struct QuotaCard<Content: View>: View {
 struct QuotaStatusNote: View {
     @Environment(\.panelLanguage) private var language
     let status: QuotaStatus
+    var idleMessage = "待刷新"
 
     var body: some View {
         if status.value == nil || status.error != nil {
@@ -279,7 +280,7 @@ struct QuotaStatusNote: View {
 
     private var message: String {
         if status.isRefreshing { return language.text("读取中…") }
-        guard let error = status.error?.text(in: language) else { return language.text("待刷新") }
+        guard let error = status.error?.text(in: language) else { return language.text(idleMessage) }
         return status.value == nil ? error : language.text("上次数据 · %@", error)
     }
 }

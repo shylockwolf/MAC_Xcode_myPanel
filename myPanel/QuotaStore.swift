@@ -7,6 +7,7 @@ enum QuotaAccount: String, CaseIterable, Identifiable {
 
     static let subscriptions: [Self] = [.codexLocal, .codexSSH, .miniMax]
     static let balances: [Self] = [.deepSeek1, .deepSeek2, .deepSeek3]
+    static let automaticRefreshAccounts: [Self] = [.miniMax] + balances
 
     var id: String { rawValue }
 
@@ -71,8 +72,8 @@ final class QuotaStore: ObservableObject {
     func start() {
         guard refreshTimer == nil else { return }
         now = .now
-        refreshAll()
-        refreshTimer = scheduleTimer(interval: 300, tolerance: 5) { $0.refreshAll() }
+        refreshAutomatically()
+        refreshTimer = scheduleTimer(interval: 300, tolerance: 5) { $0.refreshAutomatically() }
         countdownTimer = scheduleTimer(interval: 60, tolerance: 2) { $0.now = .now }
     }
 
@@ -152,7 +153,11 @@ final class QuotaStore: ObservableObject {
         if keyChanged || sourceChanged {
             statuses[account] = nil
         }
-        refresh(account)
+        if QuotaAccount.automaticRefreshAccounts.contains(account) { refresh(account) }
+    }
+
+    private func refreshAutomatically() {
+        for account in QuotaAccount.automaticRefreshAccounts { refresh(account) }
     }
 
     func refreshAll() {
