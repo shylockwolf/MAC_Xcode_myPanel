@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-**Version 5.0.2 · Build 11**
+**Version 5.0.3 · Build 12**
 
 myPanel is a SwiftUI app for macOS that combines a file and app launcher with a subscription quota and API balance dashboard.
 
@@ -29,7 +29,7 @@ Select **Quotas** (额度) to view the accounts. Use the gear beside each entry 
 | MiniMax | Reads quota using the local `mmx quota show` command. Leave the Token Plan Key blank to use the local `mmx auth login`, or enter a Token Plan key for this entry. | Remaining quota, weekly quota, and reset countdown. |
 | DeepSeek 1–3 | Paste a separate DeepSeek API key into each entry. All three display names are independently editable. | Total balance in the currency returned by DeepSeek. |
 
-Local Codex and Codex SSH refresh only when you click their refresh button or the header’s **Refresh all quotas** button. MiniMax and DeepSeek refresh when you open the dashboard and every five minutes while it is visible. Reset countdowns update every minute.
+Local Codex and Codex SSH refresh only when you click their refresh button or the header’s **Refresh all quotas** button. Each Codex card shows when its displayed quota was last refreshed successfully. MiniMax and DeepSeek refresh when you open the dashboard and every five minutes while it is visible. Reset countdowns update every minute.
 
 ## Language and storage
 
@@ -39,6 +39,10 @@ Local Codex and Codex SSH refresh only when you click their refresh button or th
 - API keys entered into myPanel are stored in macOS Keychain under `shylockwolf.myPanel.quota`. The dashboard keeps quota and balance readings in memory.
 
 ## Changelog
+
+### Version 5.0.3 · Build 12
+
+- Added the time of the last successful refresh to each Codex card.
 
 ### Version 5.0.2 · Build 11
 

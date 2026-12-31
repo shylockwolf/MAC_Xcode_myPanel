@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文**
 
-**版本 5.0.2 · 构建号 11**
+**版本 5.0.3 · 构建号 12**
 
 myPanel 是一款用 SwiftUI 开发的 macOS 应用，提供文件与应用启动台，以及订阅额度和 API 余额面板。
 
@@ -29,7 +29,7 @@ myPanel 是一款用 SwiftUI 开发的 macOS 应用，提供文件与应用启�
 | MiniMax | 通过本机 `mmx quota show` 读取。Token Plan Key 留空时使用本机 `mmx auth login`，也可为此条目填写 Token Plan Key。 | 剩余额度、周剩余额度和重置倒计时。 |
 | DeepSeek 1–3 | 可分别粘贴 DeepSeek API Key，三个显示名称都能独立修改。 | 按 DeepSeek 返回的币种显示总余额。 |
 
-本机 Codex 和 Codex SSH 仅在点击各自的刷新按钮或页首的「刷新全部额度」时查询。MiniMax 和 DeepSeek 会在打开额度页时刷新一次，页面显示期间每 5 分钟自动刷新。重置倒计时每分钟更新一次。
+本机 Codex 和 Codex SSH 仅在点击各自的刷新按钮或页首的「刷新全部额度」时查询。每张 Codex 卡片都会显示当前额度上次成功刷新的时间。MiniMax 和 DeepSeek 会在打开额度页时刷新一次，页面显示期间每 5 分钟自动刷新。重置倒计时每分钟更新一次。
 
 ## 语言与数据存储
 
@@ -39,6 +39,10 @@ myPanel 是一款用 SwiftUI 开发的 macOS 应用，提供文件与应用启�
 - 在 myPanel 中填写的 API Key 保存在 macOS 钥匙串中，服务名为 `shylockwolf.myPanel.quota`。额度和余额查询结果保存在内存中。
 
 ## 更新日志
+
+### 版本 5.0.3 · 构建号 12
+
+- 每张 Codex 卡片新增上次成功刷新时间。
 
 ### 版本 5.0.2 · 构建号 11
 

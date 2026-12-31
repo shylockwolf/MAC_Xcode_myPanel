@@ -41,7 +41,7 @@ struct QuotaAccountSettings: Codable {
 }
 
 enum QuotaValue {
-    case codex(CodexQuota)
+    case codex(CodexQuota, fetchedAt: Date)
     case miniMax(MMXQuotaResponse, fetchedAt: Date)
     case deepSeek([DeepSeekBalance])
 }
@@ -181,10 +181,12 @@ final class QuotaStore: ObservableObject {
                 switch account {
                 case .codexLocal:
                     let path = NSString(string: source).expandingTildeInPath
-                    value = .codex(try await QuotaSources.codex(home: path))
+                    let quota = try await QuotaSources.codex(home: path)
+                    value = .codex(quota, fetchedAt: .now)
                 case .codexSSH:
-                    value = .codex(try await QuotaSources.codex(sshTarget: source, sshIdentity: setting.sshIdentity,
-                                                               sshProxy: setting.sshProxy))
+                    let quota = try await QuotaSources.codex(sshTarget: source, sshIdentity: setting.sshIdentity,
+                                                             sshProxy: setting.sshProxy)
+                    value = .codex(quota, fetchedAt: .now)
                 case .miniMax:
                     let quota = try await QuotaSources.miniMax(key: QuotaKeys.read(account))
                     value = .miniMax(quota, fetchedAt: .now)

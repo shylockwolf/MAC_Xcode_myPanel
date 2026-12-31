@@ -46,12 +46,21 @@ struct QuotaDashboard: View {
         let subtitle = language.text(account == .codexSSH ? "SSH · ChatGPT" : "本机 · ChatGPT")
         return QuotaCard(name: name, subtitle: subtitle, detail: nil,
                          isRefreshing: status.isRefreshing, refresh: { store.refresh(account) }, edit: { editing = account }) {
-            if case let .codex(quota) = status.value {
+            if case let .codex(quota, fetchedAt) = status.value {
                 if let primary = quota.primary { codexRow(primary, fallback: "短周期剩余") }
                 if let secondary = quota.secondary {
                     if quota.primary != nil { Divider() }
                     codexRow(secondary, fallback: "长周期剩余")
                 }
+                let time = fetchedAt.formatted(.dateTime.year().month(.abbreviated).day()
+                    .hour().minute().second().locale(language.locale))
+                Text(language.text("上次成功刷新 %@", time))
+                    .font(.system(size: 10))
+                    .monospacedDigit()
+                    .foregroundStyle(PanelColors.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
             }
             QuotaStatusNote(status: status, idleMessage: "点击刷新按钮读取额度。")
         }
